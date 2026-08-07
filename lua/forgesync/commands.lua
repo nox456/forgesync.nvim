@@ -3,11 +3,32 @@ local dashboard = require("forgesync.dashboard")
 local cli = require("forgesync.cli")
 local notify = require("utils.notify")
 
+local cached_projects = {}
+
+cli.get_projects(function(err, projects)
+	if err then
+		notify.error(err)
+		return
+	end
+
+	if #projects == 0 then
+		notify.warn("No projects found")
+		return
+	end
+
+	cached_projects = projects
+end)
+
 vim.api.nvim_create_user_command("ForgeSync", function(opts)
 	sync.run(opts.fargs[1])
 end, {
 	desc = "Perform a ForgeSync sync process",
 	nargs = 1,
+	complete = function()
+		return vim.tbl_map(function(project)
+			return project.repo
+		end, cached_projects)
+	end,
 })
 
 vim.api.nvim_create_user_command("ForgeSyncDashboard", function(opts)
