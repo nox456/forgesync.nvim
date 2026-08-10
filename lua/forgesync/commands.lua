@@ -1,5 +1,4 @@
 local sync = require("forgesync.sync")
-local dashboard = require("forgesync.dashboard")
 local cli = require("forgesync.cli")
 local notify = require("utils.notify")
 
@@ -29,13 +28,6 @@ end, {
 			return project.repo
 		end, cached_projects)
 	end,
-})
-
-vim.api.nvim_create_user_command("ForgeSyncDashboard", function(opts)
-	dashboard.open(opts.fargs[1])
-end, {
-	desc = "Open the ForgeSync dashboard",
-	nargs = 1,
 })
 
 vim.api.nvim_create_user_command("ForgeSyncRepository", function(opts)
