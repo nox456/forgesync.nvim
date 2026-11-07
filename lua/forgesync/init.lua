@@ -14,6 +14,7 @@ function M.setup(opts)
 	end
 
 	require("forgesync.commands")
+	require("forgesync.autocmds").setup(M.options)
 end
 
 return M
