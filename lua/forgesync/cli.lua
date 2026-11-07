@@ -29,6 +29,13 @@ M.get_projects = function(on_done)
 				return
 			end
 
+			for _, project in ipairs(decoded.projects) do
+				if type(project.scope) ~= "string" or type(project.provider) ~= "string" then
+					on_done("forgesync >= 1.0.0 is required: run `forgesync update`", nil)
+					return
+				end
+			end
+
 			M.cache.projects = decoded.projects
 			on_done(nil, decoded.projects)
 		end)
@@ -37,7 +44,38 @@ M.get_projects = function(on_done)
 	vim.system({ "forgesync", "projects", "--json" }, { text = true }, on_exit)
 end
 
-M.sync = function(on_done, repo_filter)
+local filter_flags = {
+	github = "--repo",
+	linear = "--team",
+}
+
+---@class forgesync.SyncError
+---@field message string
+---@field provider? string
+---@field project? string
+---@field identifier? string
+
+--- Runs `forgesync sync --json`, scoped with --repo (github) or --team (linear) when a target is given.
+--- on_done receives the report: created, updated, skipped, unchanged and errors (forgesync.SyncError[]).
+---@param on_done fun(err: string|nil, report: table|nil)
+---@param target? forgesync.Target nil syncs every project
+M.sync = function(on_done, target)
+	local cmd = { "forgesync", "sync", "--json" }
+
+	if target ~= nil then
+		local flag = type(target) == "table" and filter_flags[target.provider] or nil
+
+		if not flag then
+			vim.schedule(function()
+				on_done("Invalid sync target: " .. vim.inspect(target), nil)
+			end)
+			return
+		end
+
+		table.insert(cmd, flag)
+		table.insert(cmd, target.scope)
+	end
+
 	local on_exit = function(result)
 		local ok, decoded
 		vim.schedule(function()
@@ -60,48 +98,6 @@ M.sync = function(on_done, repo_filter)
 
 			on_done(nil, decoded.report)
 		end)
-	end
-
-	local cmd = { "forgesync", "sync", "--json" }
-
-	if repo_filter then
-		table.insert(cmd, "--repo")
-		table.insert(cmd, repo_filter)
-	end
-
-	vim.system(cmd, { text = true }, on_exit)
-end
-
-M.status = function(on_done, repo_filter)
-	local on_exit = function(result)
-		local ok, decoded
-		vim.schedule(function()
-			if result.code == 0 then
-				ok, decoded = pcall(vim.json.decode, result.stdout)
-			else
-				on_done(result.stderr, nil)
-				return
-			end
-
-			if not ok then
-				on_done("Failed to decode JSON", nil)
-				return
-			end
-
-			if not decoded.rows then
-				on_done("Missing rows key", nil)
-				return
-			end
-
-			on_done(nil, decoded.rows)
-		end)
-	end
-
-	local cmd = { "forgesync", "status", "--json" }
-
-	if repo_filter then
-		table.insert(cmd, "--repo")
-		table.insert(cmd, repo_filter)
 	end
 
 	vim.system(cmd, { text = true }, on_exit)
