@@ -1,8 +1,7 @@
 local sync = require("forgesync.sync")
 local cli = require("forgesync.cli")
+local targets = require("forgesync.targets")
 local notify = require("utils.notify")
-
-local cached_projects = {}
 
 cli.get_projects(function(err, projects)
 	if err then
@@ -12,64 +11,39 @@ cli.get_projects(function(err, projects)
 
 	if #projects == 0 then
 		notify.warn("No projects found")
-		return
 	end
-
-	cached_projects = projects
 end)
 
 vim.api.nvim_create_user_command("ForgeSync", function(opts)
-	sync.run(opts.fargs[1])
+	local scope = opts.fargs[1]
+
+	cli.get_projects(function(err, projects)
+		if err then
+			notify.error(err)
+			return
+		end
+
+		local project = targets.find_by_scope(projects, scope)
+
+		if not project then
+			notify.warn("No project found for " .. scope)
+			return
+		end
+
+		sync.run(targets.from_project(project))
+	end)
 end, {
 	desc = "Perform a ForgeSync sync process",
 	nargs = 1,
 	complete = function()
 		return vim.tbl_map(function(project)
-			return project.repo
-		end, cached_projects)
+			return project.scope
+		end, cli.cache.projects or {})
 	end,
 })
 
 vim.api.nvim_create_user_command("ForgeSyncRepository", function(opts)
-	local path = vim.fn.fnameescape(opts.args)
-
-	notify.info("Trying to sync repository...")
-	cli.resolve_repo(path, function(err_resolve, repo)
-		if err_resolve then
-			notify.error(err_resolve)
-			return
-		end
-
-		local on_projects_done = function(err_projects, projects)
-			if err_projects or not projects then
-				notify.error(err_projects)
-				return
-			end
-
-			if #projects == 0 then
-				notify.warn("No projects found")
-				return
-			end
-
-			local project = nil
-
-			for _, p in ipairs(projects) do
-				if p.repo == repo then
-					project = p
-					break
-				end
-			end
-
-			if not project then
-				notify.warn("No project found for repo " .. repo)
-				return
-			end
-
-			sync.run(project.repo)
-		end
-
-		cli.get_projects(on_projects_done)
-	end)
+	sync.run_repository(opts.args)
 end, {
 	desc = "Perform a ForgeSync sync process for the given repository",
 	complete = "dir",
